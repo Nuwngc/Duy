@@ -49,4 +49,135 @@ import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL } from "h
 import { getFirestore, collection, addDoc, query, where, getDocs, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/9.24.0/firebase-firestore.js";
 
 // --- Firebase Config của bạn ---
-const fi
+const firebaseConfig = {
+  apiKey: "AIzaSyCbWs4PrUx1GfqVYWEp0eN1h97S8-zDJNY",
+  authDomain: "phuongduy-1d22c.firebaseapp.com",
+  projectId: "phuongduy-1d22c",
+  storageBucket: "phuongduy-1d22c.appspot.com",
+  messagingSenderId: "1055173946470",
+  appId: "1:1055173946470:web:bccdeb34e4de4ecf0011a7",
+  measurementId: "G-5TQYCRDDGJ"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const storage = getStorage(app);
+const db = getFirestore(app);
+
+// UI refs
+const userArea = document.getElementById('userArea');
+const loginArea = document.getElementById('loginArea');
+const userEmail = document.getElementById('userEmail');
+const btnLogout = document.getElementById('btnLogout');
+const btnRegister = document.getElementById('btnRegister');
+const btnLogin = document.getElementById('btnLogin');
+const emailField = document.getElementById('email');
+const pwField = document.getElementById('password');
+const uploadArea = document.getElementById('uploadArea');
+const fileInput = document.getElementById('fileInput');
+const btnUpload = document.getElementById('btnUpload');
+const titleInput = document.getElementById('title');
+const isPublic = document.getElementById('isPublic');
+const gallery = document.getElementById('gallery');
+
+// Quan sát trạng thái đăng nhập
+onAuthStateChanged(auth, async user => {
+  if(user){
+    userArea.style.display = 'inline-block';
+    loginArea.style.display = 'none';
+    uploadArea.style.display = 'block';
+    userEmail.innerText = user.email;
+  } else {
+    userArea.style.display = 'none';
+    loginArea.style.display = 'block';
+    uploadArea.style.display = 'none';
+    userEmail.innerText = '';
+  }
+  loadGallery();
+});
+
+// Đăng ký
+btnRegister.onclick = async () => {
+  try{
+    await createUserWithEmailAndPassword(auth,emailField.value,pwField.value);
+    alert('Đăng ký thành công!');
+  }catch(e){
+    alert('Lỗi: '+e.message);
+  }
+};
+
+// Đăng nhập
+btnLogin.onclick = async () => {
+  try{
+    await signInWithEmailAndPassword(auth,emailField.value,pwField.value);
+  }catch(e){
+    alert('Lỗi: '+e.message);
+  }
+};
+
+// Đăng xuất
+btnLogout.onclick = () => signOut(auth);
+
+// Upload file
+btnUpload.onclick = async () => {
+  const file = fileInput.files[0];
+  if(!file) return alert('Chọn file trước.');
+  const uid = auth.currentUser.uid;
+  const filename = Date.now()+'_'+file.name;
+  const storageRef = sRef(storage,'uploads/'+filename);
+  const uploadTask = uploadBytesResumable(storageRef,file);
+  uploadTask.on('state_changed', null, err=>alert('Upload lỗi: '+err.message), async ()=>{
+    const url = await getDownloadURL(uploadTask.snapshot.ref);
+    await addDoc(collection(db,'files'),{
+      title: titleInput.value || file.name,
+      url,
+      contentType: file.type,
+      uploaderId: uid,
+      uploaderEmail: auth.currentUser.email,
+      public: isPublic.checked,
+      createdAt: serverTimestamp()
+    });
+    alert('Upload xong!');
+    fileInput.value = '';
+    titleInput.value = '';
+    loadGallery();
+  });
+};
+
+// Load public files
+async function loadGallery(){
+  gallery.innerHTML = 'Đang tải...';
+  const q = query(collection(db,'files'),where('public','==',true),orderBy('createdAt','desc'));
+  const snap = await getDocs(q);
+  gallery.innerHTML = '';
+  snap.forEach(doc=>{
+    const d = doc.data();
+    const card = document.createElement('div');
+    card.className='card';
+    const t = document.createElement('div');
+    t.innerText = d.title;
+    t.style.fontWeight='600';
+    const meta = document.createElement('div');
+    meta.className='uploader';
+    meta.innerText = d.uploaderEmail + ' • ' + (d.createdAt ? new Date(d.createdAt.seconds*1000).toLocaleString() : '');
+    card.appendChild(t);
+    if(d.contentType.startsWith('video')){
+      const v = document.createElement('video');
+      v.src=d.url;
+      v.controls=true;
+      card.appendChild(v);
+    } else {
+      const img = document.createElement('img');
+      img.src=d.url;
+      card.appendChild(img);
+    }
+    card.appendChild(meta);
+    gallery.appendChild(card);
+  });
+  if(gallery.children.length===0) gallery.innerText='Chưa có file công khai nào.';
+}
+
+loadGallery();
+</script>
+</body>
+</html>
